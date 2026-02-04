@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel - All in One</title>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        :root { --p: #00d2ff; --bg: #0f172a; --card: #1e293b; --text: #ffffff; }
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); margin: 0; display: flex; overflow: hidden; }
+        #login-gate { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 10000; }
+        .gate-box { background: var(--card); padding: 40px; border-radius: 20px; text-align: center; border: 2px solid var(--p); width: 320px; }
+        .gate-box input { width: 100%; padding: 12px; margin: 15px 0; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; text-align: center; font-size: 18px; }
+        .sidebar { width: 260px; background: var(--card); height: 100vh; position: fixed; padding: 25px; border-right: 1px solid #334155; }
+        .sidebar h2 { color: var(--p); font-size: 20px; text-align: center; margin-bottom: 30px; }
+        .menu-btn { display: block; width: 100%; padding: 15px; margin: 12px 0; background: #2d3a4f; color: white; border: 1px solid #38bdf8; border-radius: 10px; cursor: pointer; text-align: left; transition: 0.3s; font-size: 14px; }
+        .menu-btn:hover, .active-btn { background: var(--p); color: #000; font-weight: bold; }
+        .main-content { margin-left: 290px; padding: 40px; width: 100%; height: 100vh; overflow-y: auto; box-sizing: border-box; }
+        .section { display: none; background: var(--card); padding: 35px; border-radius: 15px; border: 1px solid #334155; }
+        .active-section { display: block; animation: fadeIn 0.4s; }
+        input, select { width: 100%; padding: 12px; margin: 10px 0; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; box-sizing: border-box; }
+        .btn-main { background: var(--p); color: #000; border: none; padding: 15px; width: 100%; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 16px; margin-top: 10px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 25px; background: #161e2e; }
+        th, td { padding: 14px; border: 1px solid #334155; text-align: center; }
+        th { background: #2d3748; color: var(--p); }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+<div id="login-gate">
+    <div class="gate-box">
+        <i class="fas fa-user-lock" style="font-size: 50px; color: var(--p);"></i>
+        <h2>ADMIN LOGIN</h2>
+        <input type="password" id="adminPass" placeholder="Enter Password">
+        <button class="btn-main" onclick="handleLogin()">LOGIN</button>
+    </div>
+</div>
+
+<div class="sidebar">
+    <h2>MASTER PANEL</h2>
+    <hr style="border: 0.1px solid #334155; margin-bottom: 20px;">
+    <button class="menu-btn active-btn" onclick="navTab(event, 'genSec')"><i class="fas fa-plus-square"></i> 1. Generate Key</button>
+    <button class="menu-btn" onclick="navTab(event, 'activateSec')"><i class="fas fa-key"></i> 2. Enter & Activate</button>
+    <button class="menu-btn" onclick="navTab(event, 'statusSec')"><i class="fas fa-eye"></i> 3. Key Status</button>
+    <button class="menu-btn" onclick="navTab(event, 'dbSec')"><i class="fas fa-database"></i> 4. Full Database</button>
+</div>
+
+<div class="main-content">
+    <div id="genSec" class="section active-section">
+        <h2>GENERATE NEW KEY</h2>
+        <button class="btn-main" onclick="makeRawKey()">GENERATE</button>
+        <div id="resultKey" style="margin-top:35px; font-size:35px; color:var(--p); text-align:center; border:2px dashed #38bdf8; padding:25px; border-radius:10px; background:#0f172a;">---- ---- ----</div>
+    </div>
+
+    <div id="activateSec" class="section">
+        <h2>ACTIVATE & CONFIGURE</h2>
+        <input type="text" id="targetKey" placeholder="Paste Key Here">
+        <select id="devOption">
+            <option value="1 Device">1 Device</option>
+            <option value="2 Devices">2 Devices</option>
+            <option value="Unlimited">Unlimited</option>
+        </select>
+        <input type="date" id="datePicker">
+        <button class="btn-main" style="background:#4ade80;" onclick="activateFinal()">ACTIVATE NOW</button>
+    </div>
+
+    <div id="statusSec" class="section">
+        <h2>KEY MONITOR</h2>
+        <table>
+            <thead><tr><th>Key</th><th>Device</th><th>Expiry</th><th>Status</th></tr></thead>
+            <tbody id="statusTableBody"></tbody>
+        </table>
+    </div>
+
+    <div id="dbSec" class="section">
+        <h2>DATABASE</h2>
+        <table>
+            <thead><tr><th>Key Identifier</th><th>Registered On</th><th>Action</th></tr></thead>
+            <tbody id="dbTableBody"></tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyDeMilhAFzps2obP9bSfV05ONP3tjNzNqU",
+        authDomain: "arabul-7dd3a.firebaseapp.com",
+        databaseURL: "https://arabul-7dd3a-default-rtdb.firebaseio.com",
+        projectId: "arabul-7dd3a",
+        storageBucket: "arabul-7dd3a.firebasestorage.app",
+        messagingSenderId: "989816781920",
+        appId: "1:989816781920:web:48bc906e1d7c3f6e121705",
+        measurementId: "G-DYQ8NMDDSK"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+    function handleLogin() {
+        if(document.getElementById('adminPass').value === "23") {
+            document.getElementById('login-gate').style.display = 'none';
+            initDataStream();
+        } else { alert("Incorrect Password"); }
+    }
+
+    function navTab(e, sectionId) {
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active-section'));
+        document.querySelectorAll('.menu-btn').forEach(b => b.classList.remove('active-btn'));
+        document.getElementById(sectionId).classList.add('active-section');
+        e.currentTarget.classList.add('active-btn');
+    }
+
+    function makeRawKey() {
+        const newKey = "ARABUL-" + Math.random().toString(36).substring(2, 10).toUpperCase();
+        database.ref('PendingAccess/' + newKey).set({ key: newKey, status: 'Pending' });
+        document.getElementById('resultKey').innerText = newKey;
+    }
+
+    function activateFinal() {
+        const key = document.getElementById('targetKey').value;
+        const dev = document.getElementById('devOption').value;
+        const expiry = document.getElementById('datePicker').value;
+        if(!key || !expiry) return alert("Fill all fields");
+
+        database.ref('PendingAccess/' + key).once('value', snap => {
+            if(snap.exists()) {
+                database.ref('MasterKeys/' + key).set({
+                    key: key, device: dev, expiry: expiry, 
+                    status: 'Active', regTime: new Date().toLocaleString()
+                });
+                database.ref('PendingAccess/' + key).remove();
+                alert("Key Activated!");
+                document.getElementById('targetKey').value = '';
+            } else { alert("Invalid Key"); }
+        });
+    }
+
+    function initDataStream() {
+        database.ref('MasterKeys').on('value', snap => {
+            const sBody = document.getElementById('statusTableBody');
+            const dBody = document.getElementById('dbTableBody');
+            sBody.innerHTML = ''; dBody.innerHTML = '';
+            snap.forEach(child => {
+                const data = child.val();
+                sBody.innerHTML += `<tr><td>${data.key}</td><td>${data.device}</td><td>${data.expiry}</td><td style="color:#4ade80">ACTIVE</td></tr>`;
+                dBody.innerHTML += `<tr><td>${data.key}</td><td>${data.regTime}</td><td><button onclick="removeEntry('${data.key}')" style="background:#ef4444;border:none;color:white;padding:8px;border-radius:5px;cursor:pointer;">Delete</button></td></tr>`;
+            });
+        });
+    }
+
+    function removeEntry(k) { if(confirm("Delete " + k + "?")) database.ref('MasterKeys/' + k).remove(); }
+</script>
+</body>
+</html>
